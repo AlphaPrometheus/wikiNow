@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { Crosshair, Shield, Sliders, Wrench, Zap, AlertTriangle } from "lucide-react";
+import { Crosshair, ExternalLink, Shield, Sliders, Wrench, Zap, AlertTriangle } from "lucide-react";
 import { Navbar } from "@/components/home/Navbar";
 import { Footer } from "@/components/home/Footer";
 import { AuthModal } from "@/components/auth/AuthModal";
@@ -13,6 +14,7 @@ import {
   fetchFirearmAttachments,
   fetchFirearmDetail,
   fetchFirearms,
+  fetchPatches,
   type Attachment,
 } from "@/lib/arsenal-api";
 
@@ -30,12 +32,18 @@ export default function GunsmithPage() {
   const [authTab, setAuthTab] = useState<"login" | "register">("login");
 
   const [selectedSlug, setSelectedSlug] = useState<string>("");
+  const [selectedPatch, setSelectedPatch] = useState<string>("");
   const [selectedAmmoId, setSelectedAmmoId] = useState<number | null>(null);
   const [equippedBySlot, setEquippedBySlot] = useState<Record<string, number | null>>({});
   const [toggledActive, setToggledActive] = useState<Record<number, boolean>>({});
   const [distanceM, setDistanceM] = useState<number>(25);
   const [hitZone, setHitZone] = useState<"head" | "chest" | "stomach" | "limbs">("chest");
   const [armorTier, setArmorTier] = useState<number>(3);
+
+  const patchesQuery = useQuery({
+    queryKey: ["v1", "patches"],
+    queryFn: fetchPatches,
+  });
 
   const firearmsQuery = useQuery({
     queryKey: ["v1", "firearms"],
@@ -49,8 +57,8 @@ export default function GunsmithPage() {
   }, [firearmsQuery.data, selectedSlug]);
 
   const detailQuery = useQuery({
-    queryKey: ["v1", "firearm", selectedSlug],
-    queryFn: () => fetchFirearmDetail(selectedSlug),
+    queryKey: ["v1", "firearm", selectedSlug, selectedPatch],
+    queryFn: () => fetchFirearmDetail(selectedSlug, selectedPatch || undefined),
     enabled: Boolean(selectedSlug),
   });
 
@@ -85,6 +93,7 @@ export default function GunsmithPage() {
       "v1",
       "gunsmith-calc",
       firearm?.id,
+      selectedPatch,
       selectedAmmoId,
       equippedList,
       distanceM,
@@ -92,14 +101,17 @@ export default function GunsmithPage() {
       armorTier,
     ],
     queryFn: () =>
-      calculateGunsmith({
-        firearm_id: firearm!.id,
-        ammo_id: selectedAmmoId,
-        attachments: equippedList,
-        distance_m: distanceM,
-        hit_zone: hitZone,
-        armor_tier: armorTier,
-      }),
+      calculateGunsmith(
+        {
+          firearm_id: firearm!.id,
+          ammo_id: selectedAmmoId,
+          attachments: equippedList,
+          distance_m: distanceM,
+          hit_zone: hitZone,
+          armor_tier: armorTier,
+        },
+        selectedPatch || undefined
+      ),
     enabled: Boolean(firearm?.id),
   });
 
@@ -153,6 +165,19 @@ export default function GunsmithPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={selectedPatch}
+              onChange={(e) => setSelectedPatch(e.target.value)}
+              className="border border-[#00e5ff]/50 bg-[#0d121a] px-2.5 py-1.5 font-mono text-xs text-[#00e5ff]"
+              title="Chuyển phiên bản LIVE / BETA"
+            >
+              <option value="">LIVE HIỆN HÀNH</option>
+              {(patchesQuery.data ?? []).map((p) => (
+                <option key={p.id} value={p.version}>
+                  {p.version} ({p.channel})
+                </option>
+              ))}
+            </select>
             {(firearmsQuery.data ?? []).map((w) => (
               <TacticalButton
                 key={w.id}
@@ -198,8 +223,15 @@ export default function GunsmithPage() {
                         </>
                       )}
                     </div>
-                    <h2 className="mt-1 font-display text-2xl font-bold uppercase tracking-wide">
-                      {firearm.name}
+                    <h2 className="mt-1 flex items-center gap-3 font-display text-2xl font-bold uppercase tracking-wide">
+                      <span>{firearm.name}</span>
+                      <Link
+                        href={`/firearms/${firearm.slug}`}
+                        className="inline-flex items-center gap-1 border border-[#00e5ff]/40 px-2 py-0.5 font-mono text-[10px] text-[#00e5ff] hover:bg-[#00e5ff]/10"
+                      >
+                        <span>CHI TIẾT &amp; LỊCH SỬ</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </Link>
                     </h2>
                     {firearm.short_description && (
                       <p className="mt-1 text-sm text-[#9fb0c7]">{firearm.short_description}</p>
